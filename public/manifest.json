@@ -1,0 +1,10 @@
+{
+  "name": "Sekkito",
+  "short_name": "Sekkito",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f8f7",
+  "theme_color": "#0f6b4a",
+  "description": "Ride pickup and ECRL station companion.",
+  "icons": []
+}

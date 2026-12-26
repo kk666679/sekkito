@@ -1,0 +1,643 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  BUYER
+  SELLER
+  DRIVER
+  HOST
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum DriverStatus {
+  OFFLINE
+  AVAILABLE
+  ON_TRIP
+  BUSY
+}
+
+enum RideRequestStatus {
+  SEARCHING
+  MATCHED
+  CANCELLED
+  EXPIRED
+}
+
+enum TripStatus {
+  DRIVER_ARRIVING
+  IN_TRIP
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING_APPROVAL
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  REJECTED
+}
+
+enum BookingListingType {
+  HOMESTAY
+  HOTEL
+  EXPERIENCE
+}
+
+model User {
+  id             String          @id @default(cuid())
+  phone          String          @unique
+  email          String?
+  name           String
+  passwordHash   String          @default("")
+  roles          UserRole[]
+  defaultState   String?
+  avatarUrl      String?
+  createdAt      DateTime        @default(now())
+
+  wallet         Wallet?
+  savedLocations SavedLocation[]
+  notifications  Notification[]
+  devices        Device[]
+  driverProfile  Driver?
+  merchant       Merchant?
+  bookings       Booking[]       @relation("GuestBookings")
+  cart           Cart?
+  checkoutSessions CheckoutSession[]
+  rideRequests   RideRequest[]
+  wishlists      Wishlist[]
+}
+
+model Wallet {
+  id        String        @id @default(cuid())
+  userId    String        @unique
+  user      User          @relation(fields: [userId], references: [id])
+  balance   Int           @default(0) // sen
+  currency  String        @default("MYR")
+  updatedAt DateTime      @updatedAt
+  entries   LedgerEntry[]
+}
+
+model LedgerEntry {
+  id           String   @id @default(cuid())
+  walletId     String
+  wallet       Wallet   @relation(fields: [walletId], references: [id])
+  amount       Int      // signed, sen
+  kind         String   // ecom_order|ecom_refund|ecom_payout|ride_fare|ride_payout|booking_payment|booking_payout|topup|promo
+  refId        String
+  refType      String
+  balanceAfter Int
+  createdAt    DateTime @default(now())
+
+  @@index([walletId, createdAt])
+}
+
+model SavedLocation {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  label     String
+  address   String
+  lat       Float
+  lng       Float
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  body      String
+  url       String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read, createdAt])
+}
+
+model Device {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id])
+  token    String   @unique
+  platform String
+  lastSeen DateTime @updatedAt
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  authorId    String
+  subjectType String   // product|merchant|driver|booking_listing|booking
+  subjectId   String
+  rating      Int
+  body        String?
+  refId       String
+  createdAt   DateTime @default(now())
+
+  @@unique([authorId, subjectType, subjectId, refId])
+  @@index([subjectType, subjectId])
+}
+
+/** E-commerce */
+
+model Merchant {
+  id             String    @id @default(cuid())
+  ownerUserId    String?   @unique
+  owner          User?     @relation(fields: [ownerUserId], references: [id])
+  name           String
+  category       String
+  state          String
+  city           String?
+  lat            Float?
+  lng            Float?
+  phone          String?
+  verified       Boolean   @default(false)
+  lastVerifiedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  products        Product[]
+  orders          Order[]
+  payouts         Payout[]
+  promotions      Promotion[]
+  bookingListings BookingListing[]
+}
+
+model Product {
+  id             String          @id @default(cuid())
+  merchantId     String
+  merchant       Merchant        @relation(fields: [merchantId], references: [id])
+  name           String
+  slug           String          @unique @default(cuid())
+  description    String?
+  basePrice      Int             // sen
+  comparePrice   Int?            // sen
+  stock          Int             @default(0)
+  trackStock     Boolean         @default(true)
+  status         String          @default("PUBLISHED") // DRAFT|PUBLISHED|ARCHIVED
+  imageUrl       String?
+  verified       Boolean         @default(false)
+  lastVerifiedAt DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  variants       ProductVariant[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  images         ProductImage[]
+  wishlists      Wishlist[]
+
+  @@index([merchantId, status])
+}
+
+model ProductVariant {
+  id        String    @id @default(cuid())
+  productId String
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  price     Int       // sen
+  stock     Int       @default(0)
+  sku       String?
+  order     Int       @default(0)
+  cartItems CartItem[]
+  orderItems OrderItem[]
+}
+
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  order     Int     @default(0)
+
+  @@index([productId, order])
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId, createdAt])
+}
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id])
+  updatedAt DateTime   @updatedAt
+  items     CartItem[]
+}
+
+model CartItem {
+  id         String          @id @default(cuid())
+  cartId     String
+  cart       Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product         @relation(fields: [productId], references: [id])
+  variantId  String?
+  variant    ProductVariant? @relation(fields: [variantId], references: [id])
+  merchantId String
+  qty        Int
+  addedPrice Int             // sen snapshot
+  createdAt  DateTime        @default(now())
+
+  @@unique([cartId, productId, variantId])
+  @@index([cartId, merchantId])
+}
+
+model CheckoutSession {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  idempotencyKey String   @unique
+  address        Json
+  buyerName      String
+  buyerPhone     String
+  status         String   @default("PENDING_PAYMENT") // PENDING_PAYMENT|PAID|FAILED|CANCELLED
+  grandTotal     Int      @default(0)
+  paidAt         DateTime?
+  createdAt      DateTime @default(now())
+  orders         Order[]
+}
+
+model Order {
+  id                String          @id @default(cuid())
+  checkoutSessionId String
+  checkoutSession   CheckoutSession @relation(fields: [checkoutSessionId], references: [id])
+  merchantId        String
+  merchant          Merchant        @relation(fields: [merchantId], references: [id])
+  buyerName         String
+  buyerPhone        String
+  shippingAddr      Json
+  subtotal          Int
+  shippingFee       Int
+  discount          Int             @default(0)
+  total             Int
+  status            OrderStatus     @default(PENDING_PAYMENT)
+  trackingNo        String?
+  paidAt            DateTime?
+  deliveredAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  items   OrderItem[]
+  payouts Payout[]
+
+  @@index([merchantId, status, createdAt])
+  @@index([checkoutSessionId])
+}
+
+model OrderItem {
+  id        String          @id @default(cuid())
+  orderId   String
+  order     Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product         @relation(fields: [productId], references: [id])
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+  name      String
+  qty       Int
+  price     Int             // sen unit
+}
+
+model Payout {
+  id         String    @id @default(cuid())
+  merchantId String
+  merchant   Merchant  @relation(fields: [merchantId], references: [id])
+  orderId    String?
+  order      Order?    @relation(fields: [orderId], references: [id])
+  amount     Int       // sen gross
+  status     String    @default("PENDING") // PENDING|PAID|FAILED
+  paidAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([merchantId, status])
+}
+
+model Promotion {
+  id            String   @id @default(cuid())
+  merchantId    String
+  merchant      Merchant @relation(fields: [merchantId], references: [id])
+  code          String
+  name          String
+  discountType  String   // percent|fixed
+  discountValue Int      // percent (0-100) or sen
+  minSpend      Int      @default(0)
+  maxDiscount   Int?
+  usageLimit    Int?
+  usedCount     Int      @default(0)
+  startAt       DateTime
+  endAt         DateTime
+  active        Boolean  @default(true)
+
+  @@unique([merchantId, code])
+}
+
+model PlatformPromotion {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  discountType  String
+  discountValue Int
+  minSpend      Int      @default(0)
+  maxDiscount   Int?
+  usageLimit    Int?
+  usedCount     Int      @default(0)
+  startAt       DateTime
+  endAt         DateTime
+  active        Boolean  @default(true)
+}
+
+/** E-hailing */
+
+model Driver {
+  id           String       @id @default(cuid())
+  userId       String       @unique
+  user         User         @relation(fields: [userId], references: [id])
+  vehicleMake  String
+  vehicleModel String
+  vehiclePlate String       @unique
+  vehicleColor String
+  licenseNo    String
+  verified     Boolean      @default(false)
+  rating       Float        @default(5)
+  ratingCount  Int          @default(0)
+  status       DriverStatus @default(OFFLINE)
+  lat          Float?
+  lng          Float?
+  lastSeenAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  offers DispatchOffer[]
+  trips  Trip[]
+}
+
+model RideRequest {
+  id             String            @id @default(cuid())
+  riderId        String
+  rider          User              @relation(fields: [riderId], references: [id])
+  pickupLat      Float
+  pickupLng      Float
+  pickupAddress  String
+  dropoffLat     Float
+  dropoffLng     Float
+  dropoffAddress String
+  distanceKm     Float
+  estimatedFare  Int               // sen
+  vehicleClass   String            @default("STANDARD")
+  status         RideRequestStatus @default(SEARCHING)
+  createdAt      DateTime          @default(now())
+
+  offers DispatchOffer[]
+  trip   Trip?
+}
+
+model DispatchOffer {
+  id        String      @id @default(cuid())
+  requestId String
+  request   RideRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  driverId  String
+  driver    Driver      @relation(fields: [driverId], references: [id])
+  offeredAt DateTime    @default(now())
+  expiresAt DateTime
+  response  String?     // ACCEPTED|DECLINED|TIMEOUT
+
+  @@index([requestId, offeredAt])
+  @@index([driverId, offeredAt])
+}
+
+model Trip {
+  id               String      @id @default(cuid())
+  requestId        String      @unique
+  request          RideRequest @relation(fields: [requestId], references: [id])
+  driverId         String
+  driver           Driver      @relation(fields: [driverId], references: [id])
+  riderId          String
+  status           TripStatus  @default(DRIVER_ARRIVING)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  actualFare       Int?
+  actualDistanceKm Float?
+  ratingDriver     Int?
+  ratingRider      Int?
+  cancelReason     String?
+  createdAt        DateTime    @default(now())
+}
+
+/** E-booking */
+
+model BookingListing {
+  id                String             @id @default(cuid())
+  merchantId        String
+  merchant          Merchant           @relation(fields: [merchantId], references: [id])
+  type              BookingListingType @default(HOMESTAY)
+  name              String
+  slug              String?            @unique
+  description       String
+  state             String
+  city              String
+  lat               Float?
+  lng               Float?
+  basePricePerNight Int                // sen
+  cleaningFee       Int                @default(0)
+  extraGuestFee     Int                @default(0)
+  maxGuests         Int                @default(2)
+  minNights         Int                @default(1)
+  maxNights         Int                @default(30)
+  checkInTime       String             @default("15:00")
+  checkOutTime      String             @default("11:00")
+  instantBook       Boolean            @default(false)
+  verified          Boolean            @default(false)
+  lastVerifiedAt    DateTime?
+  imageUrl          String?
+  nearStation       String?
+  createdAt         DateTime           @default(now())
+
+  images             BookingImage[]
+  pricingRules       PricingRule[]
+  blockedDates       BlockedDate[]
+  bookings           Booking[]
+  cancellationPolicy CancellationPolicy?
+
+  @@index([city, state])
+  @@index([state])
+}
+
+model BookingImage {
+  id        String         @id @default(cuid())
+  listingId String
+  listing   BookingListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  order     Int            @default(0)
+}
+
+model PricingRule {
+  id          String         @id @default(cuid())
+  listingId   String
+  listing     BookingListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  kind        String         // weekend|seasonal|length_discount
+  startDate   DateTime?
+  endDate     DateTime?
+  multiplier  Float?
+  discountPct Int?
+  minNights   Int?
+}
+
+model BlockedDate {
+  id        String         @id @default(cuid())
+  listingId String
+  listing   BookingListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+
+  @@index([listingId, startDate, endDate])
+}
+
+model Booking {
+  id                String         @id @default(cuid())
+  listingId         String
+  listing           BookingListing @relation(fields: [listingId], references: [id])
+  guestId           String
+  guest             User           @relation("GuestBookings", fields: [guestId], references: [id])
+  checkIn           DateTime
+  checkOut          DateTime
+  nights            Int
+  guests            Int
+  subtotal          Int
+  cleaningFee       Int
+  serviceFee        Int
+  total             Int
+  status            BookingStatus  @default(PENDING_PAYMENT)
+  guestName         String
+  guestPhone        String
+  specialReq        String?
+  code              String         @unique
+  payoutReleased    Boolean        @default(false)
+  payoutReleasedAt  DateTime?
+  createdAt         DateTime       @default(now())
+  confirmedAt       DateTime?
+  cancelledAt       DateTime?
+
+  @@index([listingId, checkIn, checkOut, status])
+  @@index([guestId, createdAt])
+}
+
+model CancellationPolicy {
+  id               String         @id @default(cuid())
+  listingId        String         @unique
+  listing          BookingListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  freeUntilDays    Int            @default(7)
+  partialPct       Int            @default(50)
+  partialUntilDays Int            @default(1)
+}
+
+/** EOSB / shared discovery */
+
+model Station {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  name          String
+  state         String
+  isExpress     Boolean       @default(false)
+  lat           Float?
+  lng           Float?
+  pickupZones   Json?
+  opportunities Opportunity[]
+  createdAt     DateTime      @default(now())
+}
+
+model Opportunity {
+  id             String            @id @default(cuid())
+  stationId      String?
+  station        Station?          @relation(fields: [stationId], references: [id])
+  type           OpportunityType   @default(KIOSK)
+  title          String
+  description    String
+  provider       String
+  sourceUrl      String?
+  contact        String?
+  valueMyr       Int?
+  deadline       DateTime?
+  status         OpportunityStatus @default(OPEN)
+  lastVerifiedAt DateTime?
+  publishedAt    DateTime          @default(now())
+  createdAt      DateTime          @default(now())
+  applications   Application[]
+
+  @@index([type, status, deadline])
+}
+
+enum OpportunityType {
+  KIOSK
+  FACILITY_MANAGEMENT
+  TOD_LEASING
+  HOMESTAY
+  TENDER
+}
+
+enum OpportunityStatus {
+  OPEN
+  CLOSING_SOON
+  CLOSED
+}
+
+model Application {
+  id            String      @id @default(cuid())
+  opportunityId String
+  opportunity   Opportunity @relation(fields: [opportunityId], references: [id])
+  applicantName String
+  phone         String
+  note          String?
+  createdAt     DateTime    @default(now())
+}
+
+/** ECRL directory (scraped / curated places near stations) */
+
+model DirectoryPlace {
+  id          String   @id @default(cuid())
+  sourceUrl   String   @unique
+  name        String
+  slug        String
+  category    String   // food|stay|travel|glamping
+  stationSlug String
+  stationName String
+  state       String
+  placeType   String   @default("")
+  distanceKm  Float?
+  hiddenGem   Boolean  @default(false)
+  description String
+  snippet     String   @default("")
+  imageUrl    String?
+  scrapedAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category, state])
+  @@index([stationSlug])
+  @@index([hiddenGem])
+}
