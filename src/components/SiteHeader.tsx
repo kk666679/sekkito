@@ -15,12 +15,16 @@ import {
 } from "@/components/ui/sheet";
 
 const links = [
-  { href: "/#shop", label: "Beli-belah" },
-  { href: "/#ride", label: "Perjalanan" },
-  { href: "/#book", label: "Tempahan" },
-  { href: "/#ecrl", label: "ECRL" },
-  { href: "/#business", label: "Perniagaan" },
+  { href: "/local/", label: "Beli-belah" },
+  { href: "/ride/", label: "Perjalanan" },
+  { href: "/stay/", label: "Tempahan" },
+  { href: "/ecrl/", label: "ECRL" },
+  { href: "/biz/", label: "Perniagaan" },
   { href: "/#about", label: "About" },
+  { href: "/account/", label: "Pelanggan" },
+  { href: "/vendor/", label: "Vendor" },
+  { href: "/provider/", label: "Penyedia" },
+  { href: "/admin/", label: "Admin" },
 ];
 
 export function SiteHeader() {
@@ -59,12 +63,12 @@ export function SiteHeader() {
           <span className="text-[1.1rem] font-bold tracking-[0.22em] text-white">SEK KITO</span>
         </Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Home">
+        <nav className="hidden items-center gap-4 lg:flex" aria-label="Navigasi utama">
           {links.map((l) => (
             <Link
               key={l.href}
               href={l.href}
-              className="text-[13px] font-medium tracking-wide text-white/68 transition hover:text-white"
+              className="text-xs font-medium tracking-wide text-white/68 transition hover:text-white xl:text-[13px]"
             >
               {l.label}
             </Link>
